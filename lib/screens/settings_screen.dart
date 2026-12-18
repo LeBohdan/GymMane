@@ -201,6 +201,23 @@ class SettingsScreen extends StatelessWidget {
                     () => '${fit.weekStartDay}',
                     (v) => fit.setWeekStart(int.parse(v)),
                   ),
+                  _choiceRow(
+                    context,
+                    gc,
+                    PhosphorIconsRegular.moonStars,
+                    t.dayStartSetting,
+                    [
+                      for (var h = 0; h <= kMaxDayCutoff; h++)
+                        (
+                          '$h',
+                          h == 0 ? t.dayStartMidnight : t.clockTime(DateTime(2000, 1, 1, h)),
+                          h == 0 ? PhosphorIconsRegular.moon : PhosphorIconsRegular.moonStars,
+                        ),
+                    ],
+                    () => '$dayCutoffHour',
+                    (v) => fit.setDayCutoff(int.parse(v)),
+                    hint: t.dayStartHint,
+                  ),
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: fit.toggleStreakByGoal,
@@ -260,6 +277,13 @@ class SettingsScreen extends StatelessWidget {
                       ),
                     ),
 
+            if (fit.festiveSeason)
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: fit.toggleFestive,
+                child: _prefRow(gc, PhosphorIconsRegular.snowflake, t.festiveSetting,
+                    TinySwitch(on: fit.festiveOn), hint: t.festiveSettingHint),
+              ),
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => _performanceSheet(context),
@@ -558,6 +582,24 @@ class SettingsScreen extends StatelessWidget {
                         hint: t.voiceSettingHint,
                         badge: BetaTag(t.sectionBeta, small: true)),
                   ),
+                  if (fit.voiceCoach)
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _editVoiceLanguage(context),
+                      child: _prefRow(
+                        gc,
+                        PhosphorIconsRegular.translate,
+                        t.voiceLangLabel,
+                        Row(mainAxisSize: MainAxisSize.min, children: [
+                          Text(
+                            fit.voiceLang == null ? t.voiceLangSame : languageNameOf(fit.voiceLang!),
+                            style: AppTheme.f(13, weight: FontWeight.w600, color: gc.textSecondary),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(PhosphorIconsRegular.caretRight, size: 15, color: gc.textTertiary),
+                        ]),
+                      ),
+                    ),
                   if (NfcTags.available)
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,
@@ -1051,8 +1093,10 @@ class SettingsScreen extends StatelessWidget {
         (t.languageLabel, PhosphorIconsRegular.translate),
         (t.unitsLabel, PhosphorIconsRegular.scales),
         (t.weekStartSetting, PhosphorIconsRegular.calendarBlank),
+        (t.dayStartSetting, PhosphorIconsRegular.moonStars),
         (t.streakByGoalSetting, PhosphorIconsRegular.flame),
         (t.heatRangeSetting, PhosphorIconsRegular.calendarDots),
+        if (fit.festiveSeason) (t.festiveSetting, PhosphorIconsRegular.snowflake),
         (t.heatmapLabelsSetting, PhosphorIconsRegular.gridNine),
         (t.background, PhosphorIconsRegular.image),
         if (AppIcon.available) (t.appIcon, PhosphorIconsRegular.appWindow),
@@ -1534,6 +1578,9 @@ class SettingsScreen extends StatelessWidget {
     );
     if (!ok) return;
     fit.resetAllData();
+    final sync = AutoBackup.instance;
+    if (sync.mode == AutoBackupMode.sync) sync.setMode(AutoBackupMode.off);
+    sync.forgetHistory();
     if (context.mounted) _snack(context, t.resetDone);
   }
 
@@ -1575,6 +1622,7 @@ class SettingsScreen extends StatelessWidget {
     final success = looksLikeZip(bytes)
         ? await restoreBackupZip(bytes)
         : fit.importJson(utf8.decode(bytes, allowMalformed: true));
+    if (success) AutoBackup.instance.forgetHistory();
     if (context.mounted) {
       _snack(context, success ? t.backupImported : t.backupFailed);
     }
@@ -1656,7 +1704,7 @@ class SettingsScreen extends StatelessWidget {
                       if (fit.routesOn) ('GPX', 'OpenTracks · Strava · Komoot'),
                       ('CSV', ''),
                     ].indexed) ...[
-                      if (i > 0) Divider(height: 1, thickness: 1, indent: 16, endIndent: 16, color: gc.border),
+                      if (i > 0) Divider(height: 1, thickness: 1, indent: 16, endIndent: 16, color: gc.border.withValues(alpha: 0.6)),
                       _appRow(gc, name, what.isEmpty ? t.importOtherCsv : what),
                     ],
                   ]),
@@ -2171,7 +2219,16 @@ class SettingsScreen extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _LanguageSheet(),
+      builder: (_) => const _LanguageSheet(),
+    );
+  }
+
+  void _editVoiceLanguage(BuildContext context) {
+    showAppSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const _LanguageSheet(voice: true),
     );
   }
 
@@ -2421,8 +2478,17 @@ class _PhoneSoundSheetState extends State<_PhoneSoundSheet> {
 }
 
 class _LanguageSheet extends StatelessWidget {
+  const _LanguageSheet({this.voice = false});
+
+  final bool voice;
+
   @override
   Widget build(BuildContext context) {
+    void pick(String? code) {
+      voice ? fit.setVoiceLang(code) : fit.setLanguage(code!);
+      Navigator.of(context).pop();
+    }
+
     return Container(
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.66),
       padding: sheetPad(context),
@@ -2433,20 +2499,19 @@ class _LanguageSheet extends StatelessWidget {
         children: [
           const SheetHandle(),
           const SizedBox(height: 16),
-          SheetTitle(t.languageLabel),
+          SheetTitle(voice ? t.voiceLangLabel : t.languageLabel, subtitle: voice ? t.voiceLangHint : null),
           const SizedBox(height: 14),
           Flexible(
             child: OptionGroup(
               scroll: true,
               [
+                if (voice)
+                  OptionItem(t.voiceLangSame, selected: fit.voiceLang == null, onTap: () => pick(null)),
                 for (final code in appLanguages)
                   OptionItem(
                     languageNameOf(code),
-                    selected: fit.language == code,
-                    onTap: () {
-                      fit.setLanguage(code);
-                      Navigator.of(context).pop();
-                    },
+                    selected: voice ? fit.voiceLang == code : fit.language == code,
+                    onTap: () => pick(code),
                   ),
               ],
             ),
@@ -3022,6 +3087,10 @@ class _SettingsHomeState extends State<_SettingsHome> {
                           key: const ValueKey('cats'),
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            if (fit.festiveSeason) ...[
+                              _festiveCard(gc),
+                              const SizedBox(height: 18),
+                            ],
                             for (final (g, label) in [
                               (const {'general', 'training', 'alerts'}, t.settingsGroupApp),
                               (const {'home', 'widgets', 'beta'}, t.settingsGroupHome),
@@ -3034,7 +3103,10 @@ class _SettingsHomeState extends State<_SettingsHome> {
                                         weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4)),
                               ),
                               for (final c in cats.where((c) => g.contains(c.id))) ...[
-                                Rise(index: cats.indexOf(c) + 2, child: _bubble(gc, c)),
+                                Rise(
+                                  index: cats.indexOf(c) + 2,
+                                  child: _bubble(gc, c),
+                                ),
                                 const SizedBox(height: 10),
                               ],
                               const SizedBox(height: 12),
@@ -3197,6 +3269,44 @@ class _SettingsHomeState extends State<_SettingsHome> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _festiveCard(GymColors gc) {
+    return Pressable(
+      onTap: fit.toggleFestive,
+      scale: 0.975,
+      child: Container(
+        height: 64,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
+        child: Row(
+          children: [
+            _circle(gc, PhosphorIconsRegular.snowflake),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(t.festiveSetting,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.f(16, weight: FontWeight.w600, color: gc.text)),
+                  const SizedBox(height: 2),
+                  Text(t.festiveSettingHint,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textTertiary)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            TinySwitch(on: fit.festiveOn),
+            const SizedBox(width: 4),
+          ],
+        ),
       ),
     );
   }

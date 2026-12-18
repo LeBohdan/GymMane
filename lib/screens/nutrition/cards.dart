@@ -757,7 +757,7 @@ Future<void> showWaterSheet(BuildContext context) => _sheet<void>(context, (cont
                 child: SoftCard(
                   radius: 22,
                   padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: ListView(shrinkWrap: true, padding: EdgeInsets.zero, children: [
+                  child: ScrollFade(child: ListView(shrinkWrap: true, padding: EdgeInsets.zero, children: [
                     for (final e in drinks)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 14, 20, 14),
@@ -796,7 +796,7 @@ Future<void> showWaterSheet(BuildContext context) => _sheet<void>(context, (cont
                           ),
                         ]),
                       ),
-                  ]),
+                  ])),
                 ),
               ),
             const SizedBox(height: 16),
@@ -1234,7 +1234,7 @@ String _suppDays(Supplement s) {
 
 String _suppSchedule(BuildContext context, Supplement s, {bool daily = true}) {
   final at = fit.supplementTime(s);
-  final today = DateTime.now();
+  final today = todayDate();
   final from = s.from;
   return [
     if (daily || !s.everyDay) _suppDays(s),
@@ -1553,10 +1553,7 @@ class _SupplementEditorState extends State<_SupplementEditor> with _StickerDraft
   late DateTime? _until = widget.supp?.until;
   bool _saving = false;
 
-  static DateTime get _today {
-    final n = DateTime.now();
-    return DateTime(n.year, n.month, n.day);
-  }
+  static DateTime get _today => todayDate();
 
   @override
   String get _photoKind => 'supp';
@@ -1971,15 +1968,8 @@ class _SupplementEditorState extends State<_SupplementEditor> with _StickerDraft
       if (widget.supp != null) ...[
         const SizedBox(height: 8),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          TextButton(
-            onPressed: _archive,
-            child: Text(fit.archivedSupps.contains(widget.supp!.id) ? t.dishUnarchive : t.dishArchive,
-                style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textSecondary)),
-          ),
-          TextButton(
-            onPressed: _remove,
-            child: Text(t.delete, style: AppTheme.f(13, weight: FontWeight.w700, color: gc.danger)),
-          ),
+          LinkButton(fit.archivedSupps.contains(widget.supp!.id) ? t.dishUnarchive : t.dishArchive, onTap: _archive, color: gc.textSecondary),
+          LinkButton(t.delete, onTap: _remove, color: gc.danger),
         ]),
       ],
     ]);
@@ -2130,8 +2120,7 @@ class _WeekTile extends StatelessWidget {
     final gc = context.gc;
     final w = fit.weekNutrition();
     final days = fit.nutritionWeek;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = todayDate();
     final goal = fit.energyOf(fit.kcalBudgetOn(fit.nutritionDay)).toDouble();
     return _ChartCard(
       icon: PhosphorIconsFill.chartLineUp,

@@ -164,7 +164,7 @@ Future<void> showWorkoutNotesSheet(BuildContext context, String exerciseId, {Str
                           child: Text(
                               n.pinned
                                   ? t.workoutNoteEvery
-                                  : DateUtils.isSameDay(n.date, DateTime.now())
+                                  : dayOf(n.date) == todayDate()
                                       ? t.workoutNoteNext
                                       : t.workoutNoteFromLast(t.shortDate(n.date)),
                               style: AppTheme.f(11, weight: FontWeight.w700, color: gc.accent, letterSpacing: 0.3)),
@@ -336,10 +336,7 @@ class _WorkoutNoteEditorState extends State<_WorkoutNoteEditor> {
       if (widget.note != null) ...[
         const SizedBox(height: 6),
         Center(
-          child: TextButton(
-            onPressed: _delete,
-            child: Text(t.delete, style: AppTheme.f(13, weight: FontWeight.w700, color: gc.danger)),
-          ),
+          child: LinkButton(t.delete, onTap: _delete, color: gc.danger),
         ),
       ],
     ]);

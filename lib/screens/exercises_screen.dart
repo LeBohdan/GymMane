@@ -8,12 +8,14 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../app/desktop.dart';
 import '../catalog/exercise_catalog.dart';
+import '../widgets/detailed_targets.dart';
 import '../l10n/l10n.dart';
 import '../models/exercise.dart';
 import '../services/media_store.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../widgets/snow.dart';
 import '../widgets/liquid_notch.dart';
 import '../widgets/body_map.dart';
 import '../widgets/dialogs.dart';
@@ -471,7 +473,12 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
             child: Row(children: [
               for (var c = 0; c < n; c++) ...[
                 if (c > 0) const SizedBox(width: 12),
-                Expanded(child: c < row.length ? _row(gc, row[c], first: true, last: true) : const SizedBox.shrink()),
+                Expanded(
+                    child: c >= row.length
+                        ? const SizedBox.shrink()
+                        : fit.festive && c == 0 && (k == 1 || k == 5)
+                            ? SnowCap(seed: 20 + k, radius: 24, depth: 0.8, child: _row(gc, row[c], first: true, last: true))
+                            : _row(gc, row[c], first: true, last: true)),
               ],
             ]),
           );
@@ -598,6 +605,9 @@ void showCreateExerciseSheet(BuildContext context,
     {void Function(String id)? onCreated, Exercise? editing, Exercise? copyOf, String initialName = ''}) {
   final gc = context.gc;
   final src = editing ?? copyOf;
+  DetailedMuscleSelection? detail = copyOf == null
+      ? null
+      : (targets: fit.detailedTargetsOf(copyOf.id), labels: const {}, inherit: false);
   final nameCtrl = TextEditingController(
       text: editing?.name ?? (copyOf != null ? t.exerciseCopyName(exerciseName(copyOf)) : initialName.trim()));
   final stepsCtrl = TextEditingController(
@@ -629,6 +639,7 @@ void showCreateExerciseSheet(BuildContext context,
       padding: EdgeInsets.only(bottom: MediaQuery.of(sheetCtx).viewInsets.bottom),
       child: StatefulBuilder(
         builder: (sheetCtx, setSheet) {
+          final canEditDetail = !const {'cardio', 'sport', 'stretch'}.contains(kind.isEmpty ? mode : kind);
           final mediaIsVideo = mediaPath != null && MediaStore.isVideo(mediaPath!);
           Future<void> pickMedia() async {
             try {
@@ -667,7 +678,7 @@ void showCreateExerciseSheet(BuildContext context,
           return ConstrainedBox(
             constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.88),
             child: SafeArea(
-            child: SingleChildScrollView(
+            child: SheetScroll(
               controller: scroll,
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
               child: Column(
@@ -911,6 +922,26 @@ void showCreateExerciseSheet(BuildContext context,
                                   ),
                             ]),
                             const SizedBox(height: 18),
+                            if (canEditDetail) ...[
+                              DetailedTargetField(
+                                boxed: true,
+                                targets: detail?.targets ?? (src == null ? const [] : fit.detailedTargetsOf(src.id)),
+                                labels: {...fit.detailedLabels, ...?detail?.labels},
+                                onTap: () async {
+                                  final selection = await showDetailedTargets(
+                                    sheetCtx,
+                                    targets: detail?.targets ??
+                                        (src == null ? const [] : fit.detailedTargetsOf(src.id)),
+                                    stagedLabels: detail?.labels ?? const {},
+                                    title: nameCtrl.text.trim().isEmpty ? null : nameCtrl.text.trim(),
+                                  );
+                                  if (sheetCtx.mounted) {
+                                    setSheet(() => detail = selection ?? detail);
+                                  }
+                                },
+                              ),
+                              const SizedBox(height: 18),
+                            ],
                             _filterLabel(gc, t.levelFilter),
                             const SizedBox(height: 8),
                             SegToggle([
@@ -1092,7 +1123,8 @@ void showCreateExerciseSheet(BuildContext context,
                             mode: mode,
                             secondary: secondary.toList(),
                             aliases: aliases,
-                            kind: kind);
+                            kind: kind,
+                            detail: canEditDetail ? detail : null);
                         Navigator.pop(sheetCtx);
                         return;
                       }
@@ -1106,7 +1138,8 @@ void showCreateExerciseSheet(BuildContext context,
                           secondary: secondary.toList(),
                           aliases: aliases,
                           kind: kind,
-                          art: copyOf?.art ?? '');
+                          art: copyOf?.art ?? '',
+                          detail: canEditDetail ? detail : null);
                       if (mediaPath != null) {
                         await fit.attachExerciseMedia(id, mediaPath!);
                       }
@@ -1357,7 +1390,7 @@ Future<void> showBodyZones(BuildContext context) => showAppSheet<void>(
               Text(t.byZone, style: AppTheme.f(19, weight: FontWeight.w800, color: gc.text)),
               const SizedBox(height: 6),
               Flexible(
-                child: SingleChildScrollView(
+                child: SheetScroll(
                   child: LayoutBuilder(builder: (context, box) {
                     final w = (box.maxWidth - 16) / 3;
                     final singles = [for (final z in kBodyZones.values) if (z.length == 1) z.single];

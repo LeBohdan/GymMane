@@ -605,7 +605,7 @@ class RoutinesScreen extends StatelessWidget {
               fit.addRotationRest();
             }),
           if (list.length > 1) ...[
-            Divider(height: 1, thickness: 1, indent: 12, endIndent: 12, color: gc.border),
+            Divider(height: 1, thickness: 1, indent: 12, endIndent: 12, color: gc.border.withValues(alpha: 0.6)),
             Row(children: [
               Expanded(child: _rotationAction(gc, PhosphorIconsRegular.skipForward, t.rotationSkip, fit.skipRotation)),
               Container(width: 1, height: 18, color: gc.border),
@@ -954,7 +954,7 @@ class RoutinesScreen extends StatelessWidget {
     final weekday = fit.weekdayAt(i);
     final day = fit.dateForWeekday(i);
     final assigned = fit.routinesOn(day);
-    final isToday = DateTime.now().weekday == weekday;
+    final isToday = todayDate().weekday == weekday;
     final moved = fit.movedOn(day);
     return Pressable(
       scale: 0.98,
@@ -1295,8 +1295,8 @@ void showTodayPlanMenu(BuildContext context, Routine r) {
 
 void showMoveDaySheet(BuildContext context, Routine r) {
   final gc = context.gc;
-  final today = DateTime.now();
-  final days = [for (var i = 1; i <= 7; i++) DateTime(today.year, today.month, today.day + i)];
+  final today = todayDate();
+  final days = [for (var i = 1; i <= 7; i++) shiftDays(today, i)];
   showAppSheet<void>(
     context: context,
     isScrollControlled: true,

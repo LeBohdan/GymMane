@@ -7,8 +7,10 @@ import 'package:app_settings/app_settings.dart';
 import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:sync/detailed_muscles.dart';
 
 import '../widgets/glass.dart';
+import '../catalog/detailed_muscles.dart';
 import '../catalog/exercise_catalog.dart';
 import '../catalog/program_templates.dart';
 import '../l10n/l10n.dart';
@@ -16,6 +18,7 @@ import '../models/exercise.dart';
 import '../models/gym_pass.dart';
 import '../models/live_session.dart';
 import '../models/circuit.dart';
+import '../models/day_clock.dart';
 import '../models/measure.dart';
 import '../models/note.dart';
 import '../models/nutrition.dart';
@@ -44,8 +47,11 @@ import '../services/train_reminder.dart';
 import '../services/voice_coach.dart';
 import '../services/workout_import.dart';
 
+export '../models/day_clock.dart';
+
 part 'awards_state.dart';
 part 'circuit_state.dart';
+part 'detailed_muscle_state.dart';
 part 'fit_core.dart';
 part 'gym_pass_state.dart';
 part 'health_state.dart';
@@ -119,6 +125,7 @@ class FitState extends FitCore
 
   void loadFromStore() {
     final data = withMergedExercises(Store.instance.load());
+    _detailedMuscles.load(data[detailedMusclesKey]);
     _loading = true;
     if (data['language'] == null) _adoptDeviceLanguage();
     if (data.isNotEmpty) {
@@ -320,6 +327,7 @@ class FitState extends FitCore
     levelHints = data['levelHints'] as bool? ?? true;
     toastSound = data['toastSound'] as bool? ?? true;
     restGlow = data['restGlow'] == true;
+    festiveOn = data['festiveOff'] != true;
     librePodsHrm = data['librePodsHrm'] == true;
     streakByGoal = data['streakGoal'] == true;
     final auto = data['autoProgress'] as String? ?? 'off';
@@ -336,6 +344,7 @@ class FitState extends FitCore
     if (!savedPlans.any((p) => p.id == currentPlanId)) currentPlanId = '';
     final weekStart = data['weekStart'];
     weekStartDay = SettingsState.weekStarts.contains(weekStart) ? weekStart as int : DateTime.monday;
+    dayCutoffHour = ((data['dayCutoff'] as num?)?.toInt() ?? 0).clamp(0, kMaxDayCutoff);
     autoAdvance = data['autoAdvance'] as bool? ?? true;
     autoHold = data['autoHold'] as bool? ?? false;
     keepScreenOn = data['keepAwake'] as bool? ?? true;
@@ -359,6 +368,9 @@ class FitState extends FitCore
     widgetOpacity = ((data['wOpacity'] as num?) ?? 35).toInt().clamp(0, 100);
     muscleTune = data['mTune'] as bool? ?? true;
     voiceCoach = data['voice'] as bool? ?? false;
+    final spoken = data['voiceLang'] as String?;
+    voiceLang = spoken != null && appLanguages.contains(spoken) ? spoken : null;
+    voiceLanguage = voiceLang;
     nfcTag = data['nfc'] as bool? ?? false;
     final every = (data['deload'] as num?)?.toInt() ?? 0;
     deloadEvery = SettingsState.deloadChoices.contains(every) ? every : 0;
@@ -383,6 +395,16 @@ class FitState extends FitCore
     holdStep
       ..clear()
       ..addAll(((data['holdStep'] as Map?) ?? const {})
+          .map((k, v) => MapEntry(k as String, (v as num).toInt().clamp(0, 60))));
+    warmupRamp = [
+      for (final r in (data['warmupRamp'] as List?) ?? const [])
+        if (r is List && r.length == 2 && r[0] is num && r[1] is num)
+          ((r[0] as num).toInt().clamp(20, 95), (r[1] as num).toInt().clamp(1, 20))
+    ];
+    if (warmupRamp.isEmpty) warmupRamp = kWarmupRamp;
+    repHold
+      ..clear()
+      ..addAll(((data['repHold'] as Map?) ?? const {})
           .map((k, v) => MapEntry(k as String, (v as num).toInt().clamp(0, 60))));
     progressRules
       ..clear()
@@ -637,12 +659,14 @@ class FitState extends FitCore
         'levelHints': levelHints,
         'toastSound': toastSound,
         if (restGlow) 'restGlow': true,
+        if (!festiveOn) 'festiveOff': true,
         if (librePodsHrm) 'librePodsHrm': true,
         if (streakByGoal) 'streakGoal': true,
         if (autoProgress != 'off') 'autoProgress': autoProgress,
         'heatLabels': heatmapLabels,
         if (hideShots) 'hideShots': true,
         'weekStart': weekStartDay,
+        if (dayCutoffHour > 0) 'dayCutoff': dayCutoffHour,
         'autoAdvance': autoAdvance,
         if (autoHold) 'autoHold': true,
         'keepAwake': keepScreenOn,
@@ -663,6 +687,7 @@ class FitState extends FitCore
         if (widgetOpacity != 35) 'wOpacity': widgetOpacity,
         if (!muscleTune) 'mTune': false,
         if (voiceCoach) 'voice': true,
+        if (voiceLang != null) 'voiceLang': voiceLang,
         if (nfcTag) 'nfc': true,
         if (deloadEvery > 0) 'deload': deloadEvery,
         if (deloadFrom != null) 'deloadFrom': deloadFrom!.toIso8601String(),
@@ -723,6 +748,7 @@ class FitState extends FitCore
         if (rotationRestDay != null) 'rotationRest': RoutinesState._moveKey(rotationRestDay!),
         if (planMoves.isNotEmpty) 'planMoves': planMoves,
         'custom': customExercises.map((e) => e.toJson()).toList(),
+        if (_detailedMuscles.isNotEmpty) detailedMusclesKey: _detailedMuscles.toJson(),
         'media': exerciseMedia,
         'exRest': exerciseRest,
         if (exerciseUnits.isNotEmpty) 'exUnits': exerciseUnits,
@@ -731,6 +757,8 @@ class FitState extends FitCore
         if (groupNames.isNotEmpty) 'groupNames': groupNames,
         'progress': progressStep,
         if (holdStep.isNotEmpty) 'holdStep': holdStep,
+        if (repHold.isNotEmpty) 'repHold': repHold,
+        if (customRamp) 'warmupRamp': [for (final r in warmupRamp) [r.$1, r.$2]],
         if (progressRules.isNotEmpty)
           'progressRules': progressRules.map((k, v) => MapEntry(k, v.toJson())),
         'warmup': autoWarmup.toList(),
@@ -800,6 +828,14 @@ class FitState extends FitCore
     notifyListeners();
   }
 
+  @override
+  void _dayMoved(DateTime was) {
+    final now = todayDate();
+    if (now == was) return;
+    if (nutritionDay == was) nutritionDay = now;
+    if (noteDay == was) noteDay = now;
+  }
+
   void resetAllData() {
     _saveDebounce?.cancel();
     _sessionTimer?.cancel();
@@ -852,6 +888,7 @@ class FitState extends FitCore
     rotationRestDay = null;
     planMoves.clear();
     customExercises.clear();
+    _detailedMuscles.load(null);
     exerciseMedia.clear();
     repsOnly.clear();
     repsOnlyOff.clear();
@@ -871,6 +908,8 @@ class FitState extends FitCore
     groupNames.clear();
     progressStep.clear();
     holdStep.clear();
+    repHold.clear();
+    warmupRamp = kWarmupRamp;
     progressRules.clear();
     autoWarmup.clear();
     noSuggest.clear();
@@ -915,6 +954,7 @@ class FitState extends FitCore
     levelHints = true;
     toastSound = true;
     restGlow = false;
+    festiveOn = true;
     librePodsHrm = false;
     streakByGoal = false;
     strapId = '';
@@ -924,6 +964,7 @@ class FitState extends FitCore
     heatmapLabels = true;
     hideShots = false;
     weekStartDay = DateTime.monday;
+    dayCutoffHour = 0;
     autoAdvance = true;
     autoHold = false;
     startCountdown = true;
@@ -993,6 +1034,7 @@ class FitState extends FitCore
       Map<String, String>? restoredFoods,
       Map<String, String>? restoredPasses}) {
     final map = withMergedExercises(backup);
+    _detailedMuscles.load(map[detailedMusclesKey]);
     if (restoredMedia != null) restoredMedia = withMergedExercises(restoredMedia).cast<String, String>();
     _loading = true;
     profile = Profile.fromJson((map['profile'] as Map?)?.cast<String, dynamic>() ?? {});

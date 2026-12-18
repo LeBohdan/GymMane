@@ -218,10 +218,7 @@ class _BatchEditorState extends State<_BatchEditor> {
       if (widget.batch != null) ...[
         const SizedBox(height: 8),
         Center(
-          child: TextButton(
-            onPressed: _delete,
-            child: Text(t.delete, style: AppTheme.f(13, weight: FontWeight.w700, color: gc.danger)),
-          ),
+          child: LinkButton(t.delete, onTap: _delete, color: gc.danger),
         ),
       ],
     ]);
@@ -373,17 +370,11 @@ class _BatchLogSheetState extends State<_BatchLogSheet> {
       ],
       const SizedBox(height: 8),
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        TextButton(
-          onPressed: _weigh,
-          child: Text(t.prepWeighLeft, style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textSecondary)),
-        ),
-        TextButton(
-          onPressed: () {
+        LinkButton(t.prepWeighLeft, onTap: _weigh, color: gc.textSecondary),
+        LinkButton(t.prepEdit, onTap: () {
             Navigator.of(context).pop();
             showBatchEditor(context, batch: b);
-          },
-          child: Text(t.prepEdit, style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textSecondary)),
-        ),
+          }, color: gc.textSecondary),
       ]),
     ]);
   }
@@ -398,8 +389,7 @@ class _DayStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = todayDate();
     final days = [
       if (value.isBefore(today)) value,
       for (var i = 0; i < 7; i++) shiftDays(today, i),
